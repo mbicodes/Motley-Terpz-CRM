@@ -480,6 +480,11 @@ def create_customer_in_erpnext(doc, method):
 	):
 		return
 
+	# The Customer may already exist: a quotation for this deal can be turned into
+	# a Sales Order before the deal is won, which creates and links the Customer.
+	if doc.get("erpnext_customer") and frappe.db.exists("Customer", doc.erpnext_customer):
+		return
+
 	contacts = get_contacts(doc)
 	address = get_organization_address(doc.organization)
 
