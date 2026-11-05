@@ -17,7 +17,8 @@ PRODUCT_LINES = {
     "Vapes":          ["0.5g O2 Vape", "1g O2 Vapes", "0.5G Vapes (Packaged)", "1G Vapes (Packaged)"],
     "Extracts / BHO": ["LIQUID LIVE RESIN", "Diamonds", "DISTALLATE", "BHO",
                        "ISOLATED MATERIAL", "Bubble Hash", "Bubble Cured", "Static"],
-    "Fresh Frozen":   ["Fresh Frozen", "Fresh Frozen - BHO", "Fresh Frozen - SHO"],
+    "Fresh Frozen":   ["Fresh Frozen", "Fresh Frozen - BHO", "Fresh Frozen - SHO",
+                       "Fresh Frozen Untested", "Fresh Frozen - To Be Determined"],
     "Other":          ["Gummies", "Pre Rolls", "Copacking", "Caligreen", "Packaged goods"],
 }
 
