@@ -51,10 +51,16 @@ def get_lead_permission_query_conditions(user):
     #    visibility group (usually just the user) + unassigned leads.
     if scoped:
         owner_in = ", ".join(frappe.db.escape(o) for o in visible_owners(user))
+        # co-owners (Sales Board update #3): cannabis_management keeps ",owner,co-owner,..." in lead_people
+        co_owned = " OR ".join(
+            f"IFNULL(`tabCRM Lead`.`lead_people`, '') LIKE {frappe.db.escape('%,' + o + ',%')}"
+            for o in visible_owners(user)
+        ) if frappe.db.has_column("CRM Lead", "lead_people") else ""
         conditions.append(
             f"(`tabCRM Lead`.`lead_owner` IN ({owner_in}) "
             f"OR `tabCRM Lead`.`lead_owner` IS NULL "
-            f"OR `tabCRM Lead`.`lead_owner` = '')"
+            f"OR `tabCRM Lead`.`lead_owner` = ''"
+            + (f" OR {co_owned}" if co_owned else "") + ")"
         )
 
     return " AND ".join(conditions) if conditions else ""
@@ -84,6 +90,11 @@ def has_lead_permission(doc, ptype, user):
     owners = visible_owners(user)
     lead_owner = doc.get("lead_owner")
     if not lead_owner or lead_owner in owners:
+        return True
+
+    # co-owners see and edit the lead like the owner
+    people = doc.get("lead_people") or ""
+    if any(("," + o + ",") in people for o in owners):
         return True
 
     assign = doc.get("_assign") or ""
