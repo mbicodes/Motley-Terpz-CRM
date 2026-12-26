@@ -104,6 +104,33 @@ def _recipient_rows(doctype, filters, or_filters=None, limit_page_length=20):
     ]
 
 
+def _outgoing_accounts():
+    return frappe.get_all(
+        "Email Account",
+        filters={"enable_outgoing": 1, "email_id": ["is", "set"]},
+        fields=["email_id", "email_account_name"],
+        order_by="email_account_name asc",
+    )
+
+
+@frappe.whitelist()
+def get_senders():
+    """Email Accounts that can send, for the campaign's From dropdown."""
+    _check_sender_access()
+    return {"senders": _outgoing_accounts(), "default": DEFAULT_SENDER_EMAIL}
+
+
+def _resolve_sender(sender_email):
+    """The chosen From address, accepted only if it is an outgoing Email
+    Account (Frappe routes the send through the account matching it)."""
+    if not sender_email:
+        return DEFAULT_SENDER_EMAIL
+    for acc in _outgoing_accounts():
+        if acc.email_id.lower() == sender_email.strip().lower():
+            return acc.email_id
+    frappe.throw(f"{sender_email} is not an outgoing Email Account")
+
+
 @frappe.whitelist()
 def get_audiences():
     """Existing Email Groups, for reuse across campaigns."""
@@ -156,7 +183,7 @@ def build_audience(title, recipients):
 
 
 @frappe.whitelist()
-def create_campaign(subject, content, content_type, email_group, newsletter=None):
+def create_campaign(subject, content, content_type, email_group, newsletter=None, sender_email=None):
     """Draft a Newsletter — not sent yet. Updates in place if `newsletter`
     points at an existing, not-yet-sent draft; otherwise creates a new one."""
     _check_sender_access()
@@ -169,9 +196,10 @@ def create_campaign(subject, content, content_type, email_group, newsletter=None
             frappe.throw("This campaign has already been sent and can't be edited")
     else:
         doc = frappe.new_doc("Newsletter")
-        doc.sender_email = DEFAULT_SENDER_EMAIL
         doc.sender_name = DEFAULT_SENDER_NAME
         doc.send_unsubscribe_link = 1
+
+    doc.sender_email = _resolve_sender(sender_email or doc.get("sender_email"))
 
     doc.subject = subject
     doc.content_type = content_type
@@ -207,6 +235,7 @@ def get_campaign(newsletter):
         "content": doc.get_message(),
         "email_group": groups[0] if groups else None,
         "email_sent": doc.email_sent,
+        "sender_email": doc.sender_email,
     }
 
 
@@ -224,6 +253,7 @@ def send_test(newsletter, email):
             recipient_email=email,
             reference_doctype=reference_doctype,
             reference_name=reference_name,
+            sender=doc.sender_email,
         )
     return {"ok": True}
 
@@ -248,7 +278,7 @@ def _find_crm_reference_by_email(email):
     return None, None
 
 
-def _log_communication(subject, content, recipient_email, reference_doctype, reference_name):
+def _log_communication(subject, content, recipient_email, reference_doctype, reference_name, sender=None):
     frappe.get_doc({
         "doctype": "Communication",
         "communication_type": "Communication",
@@ -256,7 +286,7 @@ def _log_communication(subject, content, recipient_email, reference_doctype, ref
         "sent_or_received": "Sent",
         "subject": subject,
         "content": content,
-        "sender": DEFAULT_SENDER_EMAIL,
+        "sender": sender or DEFAULT_SENDER_EMAIL,
         "recipients": recipient_email,
         "reference_doctype": reference_doctype,
         "reference_name": reference_name,
@@ -283,6 +313,7 @@ def _log_crm_communications(newsletter_doc):
             recipient_email=m.email,
             reference_doctype=m.crm_reference_doctype,
             reference_name=m.crm_reference_name,
+            sender=newsletter_doc.sender_email,
         )
 
 
@@ -300,7 +331,7 @@ def list_campaigns():
     _check_sender_access()
     rows = frappe.get_all(
         "Newsletter",
-        fields=["name", "subject", "email_sent", "email_sent_at", "total_recipients",
+        fields=["name", "subject", "sender_email", "email_sent", "email_sent_at", "total_recipients",
                 "creation", "owner", "content_type"],
         order_by="creation desc",
         limit_page_length=100,

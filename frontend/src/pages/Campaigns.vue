@@ -3,7 +3,7 @@
     <div class="cp-top">
       <div>
         <span class="cp-title">Email Campaigns</span>
-        <span class="cp-sub">Blast emails to a list of leads, deals, or contacts &mdash; sent from info@motleyterpz.io</span>
+        <span class="cp-sub">Blast emails to a list of leads, deals, or contacts</span>
       </div>
       <button class="cp-btn cp-btn-primary" @click="startNew">+ New Campaign</button>
     </div>
@@ -15,6 +15,7 @@
         <thead>
           <tr>
             <th>Subject</th>
+            <th>From</th>
             <th>Type</th>
             <th>Status</th>
             <th class="r">Recipients</th>
@@ -24,6 +25,7 @@
         <tbody>
           <tr v-for="c in campaigns" :key="c.name" class="cp-row-click" @click="openCampaign(c.name)">
             <td class="cp-strong">{{ c.subject }}</td>
+            <td class="cp-dim">{{ c.sender_email }}</td>
             <td>{{ c.content_type }}</td>
             <td>
               <span class="cp-pill" :class="c.email_sent ? 'cp-pill-sent' : 'cp-pill-draft'">
@@ -110,6 +112,14 @@
       <!-- Step 2: compose -->
       <div class="cp-card">
         <div class="cp-card-head">2. Compose</div>
+        <div class="cp-row">
+          <label class="cp-label">From</label>
+          <select v-model="senderEmail" class="cp-select cp-select-from">
+            <option v-for="s in senders" :key="s.email_id" :value="s.email_id">
+              {{ s.email_id }}
+            </option>
+          </select>
+        </div>
         <input v-model="subject" class="cp-input cp-input-wide" placeholder="Subject line" />
 
         <div class="cp-row" style="justify-content: space-between;">
@@ -196,6 +206,18 @@ const sendError = ref('')
 const existingGroups = ref([])
 const selectedExistingGroup = ref('')
 
+const senders = ref([])
+const defaultSender = ref('')
+const senderEmail = ref('')
+
+async function loadSenders() {
+  const r = await call('crm.motley_terpz.campaigns.get_senders')
+  senders.value = r.senders || []
+  const has = (e) => senders.value.some((s) => s.email_id === e)
+  defaultSender.value = has(r.default) ? r.default : senders.value[0]?.email_id || ''
+  if (!has(senderEmail.value)) senderEmail.value = defaultSender.value
+}
+
 const subject = ref('')
 const contentType = ref('Rich Text')
 const richContent = ref('')
@@ -278,6 +300,7 @@ async function ensureDraft() {
     content_type: contentType.value,
     email_group: resolvedAudienceName.value,
     newsletter: draftName.value,
+    sender_email: senderEmail.value,
   })
   draftName.value = r.name
   return r.name
@@ -289,6 +312,7 @@ async function openCampaign(name) {
     loadExistingGroups(),
   ])
   draftName.value = c.name
+  if (c.sender_email) senderEmail.value = c.sender_email
   subject.value = c.subject
   contentType.value = c.content_type === 'Markdown' ? 'Rich Text' : c.content_type
   if (c.content_type === 'HTML') {
@@ -347,6 +371,7 @@ function startNew() {
   testEmail.value = ''
   testSentMsg.value = ''
   draftName.value = null
+  senderEmail.value = defaultSender.value
   loadExistingGroups()
 }
 
@@ -381,7 +406,7 @@ async function consumePendingAudience() {
 }
 
 onMounted(async () => {
-  await loadCampaigns()
+  await Promise.all([loadCampaigns(), loadSenders()])
   await consumePendingAudience()
 })
 </script>
@@ -424,6 +449,8 @@ onMounted(async () => {
 .cp-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
 .cp-row-end{justify-content:flex-end;}
 .cp-select,.cp-input{border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;font-size:13px;}
+.cp-label{font-size:12px;font-weight:700;color:#64748b;min-width:40px;}
+.cp-select-from{min-width:260px;}
 .cp-select-wide,.cp-input-wide{width:100%;}
 .cp-input{flex:1;min-width:180px;}
 
